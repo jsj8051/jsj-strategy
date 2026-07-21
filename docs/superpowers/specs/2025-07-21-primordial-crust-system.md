@@ -67,10 +67,3 @@ var crust_thickness: PackedFloat32Array
   elevations[i]      = 随机噪声 (-0.5 ~ 0.5) + 边界抬升/裂谷贡献
   positions[i]       = 球面三维坐标
 ```
-
-## 后续扩展预留
-
-当前设计为以下未来功能留有接口：
-- **地壳分化**：离散边界处 `crust_thickness` 变薄 → 新属性 `OCEANIC`；俯冲带上盘增厚 → 新属性 `CONTINENTAL`
-- **地壳厚度驱动地形**：`elevation = f(crust_thickness)` 浮力均衡模型
-- **厚度可视化**：按 `crust_thickness` 着色叠加层
