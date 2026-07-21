@@ -8,11 +8,12 @@ const _Grid = preload("res://script/planet_grid.gd")
 var grid: _Grid
 
 ## 板块级数据（按板块索引）
-var plate_centers: Array          # [num_plates] Vector3
-var plate_angular_vel: Array      # [num_plates] Vector3
+	var plate_centers: Array          # [num_plates] Vector3
+	var plate_angular_vel: Array      # [num_plates] Vector3
+	var plate_density: Array          # [num_plates] float
 
-var plate_weights: Array          # [num_plates] float
-var num_plates: int
+	var plate_weights: Array          # [num_plates] float
+	var num_plates: int
 
 
 func initialize(p_radius: float, p_height: int, p_width: int, p_num_plates: int, p_seed: int = 0):
@@ -43,6 +44,7 @@ func _assign_plate_properties(seed: int):
 	rng.seed = seed + 1
 
 	plate_angular_vel = []
+	plate_density = []
 
 	for i in num_plates:
 		var theta: float = rng.randf() * PI
@@ -54,6 +56,13 @@ func _assign_plate_properties(seed: int):
 		)
 		var rate: float = rng.randf_range(0.1, 0.5)
 		plate_angular_vel.append(axis * rate)
+		plate_density.append(rng.randf_range(2.7, 3.0))
+
+	# 填充格子密度
+	for lat in grid.height:
+		for lon in grid.width:
+			var pid: int = grid.get_plate(lat, lon)
+			grid.set_density(lat, lon, plate_density[pid])
 
 
 # ── 地形计算 ──────────────────────────────────────────
