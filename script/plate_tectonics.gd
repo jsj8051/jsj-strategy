@@ -10,7 +10,7 @@ var grid: _Grid
 ## 板块级数据（按板块索引）
 var plate_centers: Array          # [num_plates] Vector3
 var plate_angular_vel: Array      # [num_plates] Vector3
-var plate_crust_type: Array       # [num_plates] CrustType
+
 var plate_weights: Array          # [num_plates] float
 var num_plates: int
 
@@ -43,7 +43,6 @@ func _assign_plate_properties(seed: int):
 	rng.seed = seed + 1
 
 	plate_angular_vel = []
-	plate_crust_type = []
 
 	for i in num_plates:
 		var theta: float = rng.randf() * PI
@@ -55,16 +54,6 @@ func _assign_plate_properties(seed: int):
 		)
 		var rate: float = rng.randf_range(0.1, 0.5)
 		plate_angular_vel.append(axis * rate)
-
-		plate_crust_type.append(
-			_Grid.CrustType.CONTINENTAL if rng.randf() < 0.3 else _Grid.CrustType.OCEANIC
-		)
-
-	# 填充格子
-	for lat in grid.height:
-		for lon in grid.width:
-			var pid: int = grid.get_plate(lat, lon)
-			grid.set_crust(lat, lon, plate_crust_type[pid])
 
 
 # ── 地形计算 ──────────────────────────────────────────
@@ -84,7 +73,6 @@ func _compute_terrain(seed: int):
 			var pos: Vector3 = grid.positions[e]
 			var my_id: int = grid.plates[e]
 			var my_omega: Vector3 = plate_angular_vel[my_id]
-			var my_crust: int = grid.crusts[e]
 
 			var total_contrib: float = 0.0
 			var n_count: int = 0
@@ -95,7 +83,6 @@ func _compute_terrain(seed: int):
 					continue
 
 				var n_pos: Vector3 = grid.positions[ne]
-				var n_crust: int = grid.crusts[ne]
 
 				var my_vel: Vector3 = my_omega.cross(pos)
 				var n_vel: Vector3 = plate_angular_vel[n_id].cross(n_pos)
@@ -104,30 +91,20 @@ func _compute_terrain(seed: int):
 				var normal: Vector3 = (pos - n_pos).normalized()
 				var convergence: float = rel_vel.dot(normal)
 
-				total_contrib += _calc_boundary_effect(convergence, my_crust, n_crust)
+				total_contrib += _calc_boundary_effect(convergence)
 				n_count += 1
 
 			if n_count > 0:
 				grid.elevations[e] += total_contrib / float(n_count)
 
 
-func _calc_boundary_effect(convergence: float, my_crust: int, n_crust: int) -> float:
+func _calc_boundary_effect(convergence: float) -> float:
 	var threshold: float = 0.01
 	var strength: float = abs(convergence) * 100.0
 
 	if convergence > threshold:
-		if my_crust == _Grid.CrustType.CONTINENTAL and n_crust == _Grid.CrustType.CONTINENTAL:
-			return strength * 2.0
-		elif my_crust == _Grid.CrustType.CONTINENTAL:
-			return strength * 1.0
-		elif n_crust == _Grid.CrustType.CONTINENTAL:
-			return -strength * 0.6
-		else:
-			return strength * 0.4
+		return strength * 1.0    # 汇聚 → 均匀抬升
 	elif convergence < -threshold:
-		if my_crust == _Grid.CrustType.CONTINENTAL:
-			return -strength * 1.0
-		else:
-			return strength * 0.2
+		return -strength * 0.5   # 离散 → 裂谷
 	else:
-		return 0.0
+		return 0.0               # 转换 → 不变
