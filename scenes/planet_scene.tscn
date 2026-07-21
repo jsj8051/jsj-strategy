@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://dpf0exfx2pr10"]
+
+[node name="World" type="Node2D" unique_id=457288105]
+
+[node name="Planet" type="Node2D" parent="." unique_id=1422773330]
