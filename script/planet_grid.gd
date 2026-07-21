@@ -69,11 +69,6 @@ func get_plate_e(e: int) -> int:
 func set_plate_e(e: int, v: int):
 	plates[e] = v
 
-func get_crust(lat: int, lon: int) -> int:
-	return crusts[entity(lat, lon)]
-func set_crust(lat: int, lon: int, v: int):
-	crusts[entity(lat, lon)] = v
-
 func get_elevation(lat: int, lon: int) -> float:
 	return elevations[entity(lat, lon)]
 func set_elevation(lat: int, lon: int, v: float):

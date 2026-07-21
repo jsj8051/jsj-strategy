@@ -1,5 +1,7 @@
 # 板块构造地形生成系统设计
 
+> **⚠️ 本 spec 已过时** — 实际实现改用 `PlateGeneratorRecursive`（递归分割）替代 Fibonacci+Voronoi，且地壳类型已改为统一 `PRIMORDIAL`。参考新 spec: `2025-07-21-primordial-crust-system.md`
+
 ## 概述
 
 抛弃原有的地幔热扩散模拟，改用纯数学方式直接生成初始板块，通过板块边界相互作用一次计算出构造地形。

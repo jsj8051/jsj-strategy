@@ -51,10 +51,10 @@ planet_demo.gd._ready()
         ├── _generate_plates()
         │     └── PlateGeneratorRecursive.split_plates(grid, target_count) -> Dict
         ├── _assign_plate_properties()
-        │     └── random angular velocity (axis + rate) + crust type (~30% continental)
+        │     └── random angular velocity (axis + rate)
         └── _compute_terrain()
               └── per-cell: seed noise + neighbor boundary checks →
-                  uplift/subsidence based on convergence type & crust pair
+                  uplift/subsidence based on convergence direction
   └── _build_terrain_mesh()
         └── SurfaceTool → vertex-colored ArrayMesh
   └── _draw_boundaries()         (optional)
@@ -65,9 +65,10 @@ planet_demo.gd._ready()
 
 The sphere is a `height × width` lat/long grid stored in flat `Packed*Array` arrays:
 - `plates` (PackedInt32Array) — which plate each cell belongs to
-- `crusts` (PackedByteArray) — OCEANIC or CONTINENTAL
+- `crusts` (PackedByteArray) — PRIMORDIAL (single type, will differentiate later)
 - `elevations` (PackedFloat32Array) — computed terrain height
 - `positions` (PackedVector3Array) — 3D point on sphere
+- `crust_thickness` (PackedFloat32Array) — crust thickness in km (initial 25.0)
 
 Entity indexing: `entity(lat, lon)` → flat index; `coords(e)` → (lat, lon). Neighbor lookups handle longitude wrapping and pole singularity (north/south neighbors clamped).
 
@@ -108,8 +109,6 @@ Entity indexing: `entity(lat, lon)` → flat index; `coords(e)` → (lat, lon). 
 - **Visualization toggles**: `color_by_plate` (color: golden-angle hue per plate) vs elevation gradient; `show_plate_boundaries` (black line overlay).
 - **Tunable exports**: `radius` (default 30), `height_res` (180), `width_res` (360), `num_plates` (12).
 - **Boundary terrain rules** in `plate_tectonics.gd._calc_boundary_effect()`:
-  - Continental-Continental: strong uplift (×2)
-  - Continental-Oceanic: moderate uplift
-  - Oceanic-Continental: subsidence/trench
-  - Oceanic-Oceanic: moderate uplift
-  - Divergent: rifting (negative) or mid-ocean ridge (positive)
+  - Convergent: uniform uplift (×1.0)
+  - Divergent: rifting (−0.5)
+  - Transform: no change (0.0)
