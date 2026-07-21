@@ -19,6 +19,7 @@ var crusts: PackedByteArray        # 地壳类型 (CrustType)
 var elevations: PackedFloat32Array # 地形高度
 var positions: PackedVector3Array  # 球面三维坐标
 var crust_thickness: PackedFloat32Array # 地壳厚度 (km)
+var density: PackedFloat32Array        # 地壳密度 (g/cm³)
 
 
 ## 初始化网格
@@ -31,6 +32,7 @@ func initialize(p_radius: float, p_height: int, p_width: int):
 	plates.resize(count)
 	crusts.resize(count)
 	crust_thickness.resize(count)
+	density.resize(count)
 	elevations.resize(count)
 	positions.resize(count)
 
@@ -43,6 +45,7 @@ func initialize(p_radius: float, p_height: int, p_width: int):
 			plates[e] = 0
 			crusts[e] = CrustType.PRIMORDIAL
 			crust_thickness[e] = 25.0
+			density[e] = 2.8
 			elevations[e] = 0.0
 
 
@@ -94,6 +97,16 @@ func get_crust_thickness_e(e: int) -> float:
 	return crust_thickness[e]
 func set_crust_thickness_e(e: int, v: float):
 	crust_thickness[e] = v
+
+func get_density(lat: int, lon: int) -> float:
+	return density[entity(lat, lon)]
+func set_density(lat: int, lon: int, v: float):
+	density[entity(lat, lon)] = v
+
+func get_density_e(e: int) -> float:
+	return density[e]
+func set_density_e(e: int, v: float):
+	density[e] = v
 
 
 # ── 邻域 ──────────────────────────────────────────────
