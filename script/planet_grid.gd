@@ -6,7 +6,7 @@ extends RefCounted
 ## 每个格子 = 一个 entity，数据以组件（Component）方式存储
 ## 组件 = 扁平 Packed*Array，连续内存，高性能遍历
 
-enum CrustType { OCEANIC, CONTINENTAL }
+enum CrustType { PRIMORDIAL = 0 }
 
 ## 网格尺寸
 var height: int
@@ -18,6 +18,7 @@ var plates: PackedInt32Array       # 板块编号
 var crusts: PackedByteArray        # 地壳类型 (CrustType)
 var elevations: PackedFloat32Array # 地形高度
 var positions: PackedVector3Array  # 球面三维坐标
+var crust_thickness: PackedFloat32Array # 地壳厚度 (km)
 
 
 ## 初始化网格
@@ -29,6 +30,7 @@ func initialize(p_radius: float, p_height: int, p_width: int):
 
 	plates.resize(count)
 	crusts.resize(count)
+	crust_thickness.resize(count)
 	elevations.resize(count)
 	positions.resize(count)
 
@@ -39,7 +41,8 @@ func initialize(p_radius: float, p_height: int, p_width: int):
 			var lon_deg: float = (float(lon) + 0.5) * (360.0 / float(width))
 			positions[e] = PlanetMath.lat_lon_to_cartesian(lat_deg, lon_deg, radius)
 			plates[e] = 0
-			crusts[e] = CrustType.OCEANIC
+			crusts[e] = CrustType.PRIMORDIAL
+			crust_thickness[e] = 25.0
 			elevations[e] = 0.0
 
 
@@ -86,6 +89,16 @@ func get_position(lat: int, lon: int) -> Vector3:
 
 func get_position_e(e: int) -> Vector3:
 	return positions[e]
+
+func get_crust_thickness(lat: int, lon: int) -> float:
+	return crust_thickness[entity(lat, lon)]
+func set_crust_thickness(lat: int, lon: int, v: float):
+	crust_thickness[entity(lat, lon)] = v
+
+func get_crust_thickness_e(e: int) -> float:
+	return crust_thickness[e]
+func set_crust_thickness_e(e: int, v: float):
+	crust_thickness[e] = v
 
 
 # ── 邻域 ──────────────────────────────────────────────
