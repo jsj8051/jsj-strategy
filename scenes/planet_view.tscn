@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://q026m3wq2ns6"]
 
-[ext_resource type="Script" uid="uid://b7bchsl8ithy1" path="res://script/planet_demo.gd" id="1_4w4pe"]
-[ext_resource type="Script" uid="uid://jqiewp7cixvu" path="res://script/camera_orbital.gd" id="3"]
+[ext_resource type="Script" uid="uid://b7bchsl8ithy1" path="res://script/scene/planet_demo.gd" id="1_4w4pe"]
+[ext_resource type="Script" uid="uid://jqiewp7cixvu" path="res://script/scene/camera_orbital.gd" id="3"]
 
 [node name="World" type="Node3D" unique_id=785674294]
 

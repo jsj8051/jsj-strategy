@@ -1,3 +1,21 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Godot 运行日志
+*.log
+stdout.log
+stderr.log
+
+# 编辑器/系统临时文件
+*.tmp
+*.swp
+*.bak
+.vscode/
+.idea/
+
+# Godot 导出产物
+/build/
+/export/
+*.exe
+*.zip

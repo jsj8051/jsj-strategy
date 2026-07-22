@@ -6,7 +6,7 @@ extends RefCounted
 ## 每个格子 = 一个 entity，数据以组件（Component）方式存储
 ## 组件 = 扁平 Packed*Array，连续内存，高性能遍历
 
-enum CrustType { PRIMORDIAL = 0 }
+enum CrustType { PRIMORDIAL = 0, OCEANIC = 1, CONTINENTAL = 2 }
 
 ## 网格尺寸
 var height: int
@@ -20,6 +20,7 @@ var elevations: PackedFloat32Array # 地形高度
 var positions: PackedVector3Array  # 球面三维坐标
 var crust_thickness: PackedFloat32Array # 地壳厚度 (km)
 var density: PackedFloat32Array        # 地壳密度 (g/cm³)
+var ages: PackedFloat32Array           # 地壳年龄 (Myr)
 
 
 ## 初始化网格
@@ -35,6 +36,7 @@ func initialize(p_radius: float, p_height: int, p_width: int):
 	density.resize(count)
 	elevations.resize(count)
 	positions.resize(count)
+	ages.resize(count)
 
 	for lat in height:
 		var lat_deg: float = -90.0 + (float(lat) + 0.5) * (180.0 / float(height))
@@ -47,6 +49,7 @@ func initialize(p_radius: float, p_height: int, p_width: int):
 			crust_thickness[e] = 25.0
 			density[e] = 2.8
 			elevations[e] = 0.0
+			ages[e] = 0.0
 
 
 # ── Entity 索引 ──────────────────────────────────────
@@ -108,6 +111,26 @@ func get_density_e(e: int) -> float:
 func set_density_e(e: int, v: float):
 	density[e] = v
 
+func get_age(lat: int, lon: int) -> float:
+	return ages[entity(lat, lon)]
+func set_age(lat: int, lon: int, v: float):
+	ages[entity(lat, lon)] = v
+
+func get_age_e(e: int) -> float:
+	return ages[e]
+func set_age_e(e: int, v: float):
+	ages[e] = v
+
+func get_crust_type(lat: int, lon: int) -> int:
+	return crusts[entity(lat, lon)]
+func set_crust_type(lat: int, lon: int, v: int):
+	crusts[entity(lat, lon)] = v
+
+func get_crust_type_e(e: int) -> int:
+	return crusts[e]
+func set_crust_type_e(e: int, v: int):
+	crusts[e] = v
+
 
 # ── 邻域 ──────────────────────────────────────────────
 
@@ -149,12 +172,31 @@ func plate_size(pid: int) -> int:
 			count += 1
 	return count
 
-## 获取某板块的质心
+## 获取某板块的质心（球面稳健版）
+## 关键：线性向量平均在大板块上会因向量互相抵消而方向不稳定
+## 修复：先算平均方向，再在该板块的格子中找最接近此方向的真实格子位置
+## 这保证质心标记一定落在该板块内部
 func plate_centroid(pid: int) -> Vector3:
 	var sum: Vector3 = Vector3.ZERO
 	var count: int = 0
+	var first_pos: Vector3 = Vector3.ZERO
 	for e in plates.size():
 		if plates[e] == pid:
+			if count == 0:
+				first_pos = positions[e]
 			sum += positions[e]
 			count += 1
-	return sum.normalized() if count > 0 else Vector3.UP
+	if count == 0:
+		return Vector3.UP
+	# 平均方向（若 sum 接近零则方向不稳定，但下面的搜索仍会返回一个真实格子）
+	var avg_dir: Vector3 = sum.normalized()
+	# 在该板块所有格子中找方向最接近 avg_dir 的，作为稳健质心
+	var best_pos: Vector3 = first_pos
+	var best_dot: float = -INF
+	for e in plates.size():
+		if plates[e] == pid:
+			var d: float = positions[e].normalized().dot(avg_dir)
+			if d > best_dot:
+				best_dot = d
+				best_pos = positions[e]
+	return best_pos.normalized()
