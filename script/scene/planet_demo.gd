@@ -235,6 +235,19 @@ func _make_overlay_material() -> StandardMaterial3D:
 	return mat
 
 
+## 创建一个 ImmediateMesh 叠加层节点（统一 4 个 _rebuild_xxx_layer 的样板代码）
+## 调用方负责把返回值赋给对应的 _xxx_layer 成员
+func _new_overlay_layer(p_name: String, p_old: MeshInstance3D) -> MeshInstance3D:
+	if p_old != null:
+		p_old.queue_free()
+	var layer := MeshInstance3D.new()
+	layer.name = p_name
+	layer.mesh = ImmediateMesh.new()
+	layer.material_override = _make_overlay_material()
+	add_child(layer)
+	return layer
+
+
 # ── 主地形网格 ────────────────────────────────────────
 
 func _build_terrain_mesh() -> ArrayMesh:
@@ -270,32 +283,36 @@ func _build_terrain_mesh() -> ArrayMesh:
 
 			# 阶段2：mesh 顶点改用 grid.positions（格子中心位置，会随板块旋转更新）
 			# 之前用 lat_lon_to_cartesian(lat,lon) 按格子索引算位置，旋转后 mesh 不变
-			# 现在用格子 4 角 = 4 个相邻格子中心的 position 平均，保证：
+			# 现在用格子 4 角 = 围绕该角点的 4 个格子中心的归一化平均 × radius，保证：
 			#   1. 漂移时 mesh 跟着动（positions 被旋转更新）
-			#   2. 相邻格子共享角点，无裂缝
+			#   2. 相邻格子严格共享同一角点（4 邻域平均），无裂缝
 			# 角点约定（lat 从北极向南极递增，lon 从本初子午线向东递增）：
-			#   v0 = 左上角 = (lat-1, lon-1) 与 (lat, lon) 的对角中点
-			#   v1 = 右上角 = (lat-1, lon)   与 (lat, lon+1) 的对角中点
-			#   v2 = 左下角 = (lat, lon-1)   与 (lat+1, lon) 的对角中点
-			#   v3 = 右下角 = (lat, lon)     与 (lat+1, lon+1) 的对角中点
-			# 简化：直接用 4 个相邻格子中心 position 的归一化平均 × radius
+			#   v0 = 左上角，被 (lat-1,lon-1)(lat-1,lon)(lat,lon-1)(lat,lon) 四格共享
+			#   v1 = 右上角，被 (lat-1,lon)(lat-1,lon+1)(lat,lon)(lat,lon+1) 四格共享
+			#   v2 = 左下角，被 (lat,lon-1)(lat,lon)(lat+1,lon-1)(lat+1,lon) 四格共享
+			#   v3 = 右下角，被 (lat,lon)(lat,lon+1)(lat+1,lon)(lat+1,lon+1) 四格共享
 			var lat_n: int = max(lat - 1, 0)
 			var lat_s: int = min(lat + 1, h - 1)
 			var lon_w: int = (lon - 1 + w) % w
 			var lon_e: int = (lon + 1) % w
 
+			# 8 邻域格子中心方向（lat_n/lat_s 处理极地 clamped，lon_w/lon_e 处理经度环绕）
 			var p_nw: Vector3 = g.positions[g.entity(lat_n, lon_w)].normalized()
+			var p_n:  Vector3 = g.positions[g.entity(lat_n, lon)].normalized()
 			var p_ne: Vector3 = g.positions[g.entity(lat_n, lon_e)].normalized()
+			var p_w:  Vector3 = g.positions[g.entity(lat, lon_w)].normalized()
+			var p_c:  Vector3 = g.positions[e].normalized()
+			var p_e:  Vector3 = g.positions[g.entity(lat, lon_e)].normalized()
 			var p_sw: Vector3 = g.positions[g.entity(lat_s, lon_w)].normalized()
+			var p_s:  Vector3 = g.positions[g.entity(lat_s, lon)].normalized()
 			var p_se: Vector3 = g.positions[g.entity(lat_s, lon_e)].normalized()
-			var p_c: Vector3 = g.positions[e].normalized()
 
-			# 4 角 = 相邻格子中心方向与当前格子中心方向的平均，再归一化乘 radius
-			# 这样角点自然落在相邻格子之间，且随 positions 旋转
-			var v0: Vector3 = (p_nw + p_c).normalized() * g.radius
-			var v1: Vector3 = (p_ne + p_c).normalized() * g.radius
-			var v2: Vector3 = (p_sw + p_c).normalized() * g.radius
-			var v3: Vector3 = (p_se + p_c).normalized() * g.radius
+			# 4 角 = 围绕该角点的 4 个格子中心方向平均，再归一化乘 radius
+			# 关键：相邻格子取同一角点时会得到完全相同的 4 元组 → 严格共享顶点 → watertight
+			var v0: Vector3 = (p_nw + p_n + p_w + p_c).normalized() * g.radius
+			var v1: Vector3 = (p_n + p_ne + p_c + p_e).normalized() * g.radius
+			var v2: Vector3 = (p_w + p_c + p_sw + p_s).normalized() * g.radius
+			var v3: Vector3 = (p_c + p_e + p_s + p_se).normalized() * g.radius
 
 			var n0: Vector3 = v0.normalized()
 			var n1: Vector3 = v1.normalized()
@@ -364,43 +381,23 @@ func _age_color(t: float) -> Color:
 # ── 边界图层（按 6 态着色） ──────────────────────────
 
 func _rebuild_boundary_layer() -> void:
-	if _boundary_layer != null:
-		_boundary_layer.queue_free()
-	var im := ImmediateMesh.new()
-	_boundary_layer = MeshInstance3D.new()
-	_boundary_layer.mesh = im
-	_boundary_layer.name = "BoundaryLayer"
+	_boundary_layer = _new_overlay_layer("BoundaryLayer", _boundary_layer)
+	var im: ImmediateMesh = _boundary_layer.mesh
 
-	# 每条边界按其 type 着色（阶段0 全为 RIFTING）
+	# 直接复用 BoundaryGraph 已检测好的 segments，避免重复遍历 + 同步隐患
+	# 每条段只来自一个格子（原版会因 (lat,lon) 检测右邻 + (lat,lon+1) 检测左邻而画两次）
 	var g = tectonics.grid
 	var h: int = g.height
 	var w: int = g.width
 
-	# 由于 ImmediateMesh 一次 surface 只能用一种颜色，
-	# 按 6 种类型分 6 个 surface，每个 surface 内画对应类型的所有边界段
+	# 按 6 种边界类型分桶（ImmediateMesh 一个 surface 只能一种颜色）
 	var by_type: Array[Array] = []
 	by_type.resize(6)
 	for i in 6:
 		by_type[i] = []
-
-	for lat in h:
-		for lon in w:
-			var e: int = g.entity(lat, lon)
-			var my_id: int = g.plates[e]
-
-			var right_lon := (lon + 1) % w
-			if g.get_plate(lat, right_lon) != my_id:
-				# 右邻异板块：共享经度边（南北走向），段坐标 = (lat, lon, true=vertical)
-				# 与 BoundaryGraph 的 Vector3i(lat, lon, 0) 一致（dir=0 = 横向段 = 经线边）
-				# 但本函数用 is_vertical=true 表示"画经线段"，与 dir 含义不同
-				var btype: int = _lookup_boundary_type(my_id, g.get_plate(lat, right_lon))
-				by_type[btype].append([lat, lon, true])
-
-			if lat + 1 < h and g.get_plate(lat + 1, lon) != my_id:
-				# 下邻异板块：共享纬度边（东西走向），段坐标 = (lat, lon, false=horizontal)
-				# 与 BoundaryGraph 的 Vector3i(lat, lon, 1) 一致（dir=1 = 纵向段 = 纬线边）
-				var btype2: int = _lookup_boundary_type(my_id, g.get_plate(lat + 1, lon))
-				by_type[btype2].append([lat, lon, false])
+	for b in tectonics.boundaries.all():
+		for seg in b.segments:
+			by_type[b.type].append(seg)
 
 	# 6 个 surface 分别画
 	for type_idx in 6:
@@ -410,16 +407,16 @@ func _rebuild_boundary_layer() -> void:
 		im.surface_begin(Mesh.PRIMITIVE_LINES)
 		im.surface_set_color(BOUNDARY_COLORS[type_idx])
 		for seg in segments:
-			var lat: int = seg[0]
-			var lon: int = seg[1]
-			var is_vertical: bool = seg[2]
-			# 阶段2：边界段顶点改用 grid.positions（会随板块旋转更新）
-			# is_vertical=true（右邻异板块）：画经线段
+			var lat: int = seg.x
+			var lon: int = seg.y
+			var dir: int = seg.z  # 0=经线段(右邻异板块), 1=纬线段(下邻异板块)
+			# 阶段2：边界段顶点用 grid.positions（会随板块旋转更新）
+			# dir=0（右邻异板块）：画经线段
 			#   两端 = (lat,lon) 与 (lat,lon+1) 格子中心 position 的角点
-			# is_vertical=false（下邻异板块）：画纬线段
+			# dir=1（下邻异板块）：画纬线段
 			#   两端 = (lat,lon) 与 (lat+1,lon) 格子中心 position 的角点
 			# 角点 = 两个相邻格子中心方向的平均 × radius
-			if is_vertical:
+			if dir == 0:
 				var p_top: Vector3 = g.positions[g.entity(lat, lon)].normalized()
 				var p_top_r: Vector3 = g.positions[g.entity(lat, (lon + 1) % w)].normalized()
 				var p_bot: Vector3 = g.positions[g.entity(min(lat + 1, h - 1), lon)].normalized()
@@ -443,29 +440,12 @@ func _rebuild_boundary_layer() -> void:
 				im.surface_add_vertex(v_right)
 		im.surface_end()
 
-	# 与原版 _draw_boundaries 一致：直接画在 g.radius 球面上，无缩放
-	_boundary_layer.material_override = _make_overlay_material()
-	add_child(_boundary_layer)
-
-
-## 查找两个板块间边界的类型（不存在则返回 0=RIFTING）
-func _lookup_boundary_type(p_a: int, p_b: int) -> int:
-	var b = tectonics.boundaries.get_boundary(p_a, p_b)
-	if b == null:
-		return 0
-	return b.type
-
 
 # ── 板块质心图层（小球 + 编号） ──────────────────────
 
 func _rebuild_centroid_layer() -> void:
-	if _centroid_layer != null:
-		_centroid_layer.queue_free()
-	_centroid_layer = MeshInstance3D.new()
-	_centroid_layer.name = "CentroidLayer"
-
-	var im := ImmediateMesh.new()
-	_centroid_layer.mesh = im
+	_centroid_layer = _new_overlay_layer("CentroidLayer", _centroid_layer)
+	var im: ImmediateMesh = _centroid_layer.mesh
 
 	# 每个板块一个十字标记 + 圆环，颜色 = 板块色
 	im.surface_begin(Mesh.PRIMITIVE_LINES)
@@ -503,20 +483,12 @@ func _rebuild_centroid_layer() -> void:
 			prev = cur
 	im.surface_end()
 
-	_centroid_layer.material_override = _make_overlay_material()
-	add_child(_centroid_layer)
-
 
 # ── 边界法向量图层（沿球面大圆弧画的箭头） ───────────
 
 func _rebuild_normal_layer() -> void:
-	if _normal_layer != null:
-		_normal_layer.queue_free()
-	_normal_layer = MeshInstance3D.new()
-	_normal_layer.name = "NormalLayer"
-
-	var im := ImmediateMesh.new()
-	_normal_layer.mesh = im
+	_normal_layer = _new_overlay_layer("NormalLayer", _normal_layer)
+	var im: ImmediateMesh = _normal_layer.mesh
 
 	# 沿球面大圆弧画三色渐变箭头：
 	#   起点小段 绿色 = 板块 A 当前位置侧
@@ -582,14 +554,11 @@ func _rebuild_normal_layer() -> void:
 		for i in range(tip_idx, N_seg):
 			red_segs.append([pts[i], pts[i + 1]])
 
-		# 终点 V 形头部（红色）
-		var s_end: float = arrow_arc
-		var end_cos: float = cos(s_end / R_eff)
-		var end_sin: float = sin(s_end / R_eff)
-		var end_tangent: Vector3 = (-radial0 * end_sin + T * end_cos).normalized()
-		var end_radial: Vector3 = (radial0 * end_cos + T * end_sin).normalized()
-		var perp: Vector3 = end_radial.cross(end_tangent).normalized()
+		# 终点 V 形头部（红色）—— 终点位置和切线都从 pts 取，避免重复三角函数
 		var tip: Vector3 = pts[N_seg]
+		var end_tangent: Vector3 = (tip - pts[N_seg - 1]).normalized()  # 割线近似切线（N_seg=12 误差可忽略）
+		var end_radial: Vector3 = tip.normalized()
+		var perp: Vector3 = end_radial.cross(end_tangent).normalized()
 		var head_back_raw: Vector3 = tip - end_tangent * head_size
 		var head_back: Vector3 = head_back_raw.normalized() * R_eff
 		var perp_offset: Vector3 = perp * head_size * 0.5
@@ -621,20 +590,12 @@ func _rebuild_normal_layer() -> void:
 			im.surface_add_vertex(seg[1])
 		im.surface_end()
 
-	_normal_layer.material_override = _make_overlay_material()
-	add_child(_normal_layer)
-
 
 # ── 边界中点图层（小点标记） ─────────────────────────
 
 func _rebuild_midpoint_layer() -> void:
-	if _midpoint_layer != null:
-		_midpoint_layer.queue_free()
-	_midpoint_layer = MeshInstance3D.new()
-	_midpoint_layer.name = "MidpointLayer"
-
-	var im := ImmediateMesh.new()
-	_midpoint_layer.mesh = im
+	_midpoint_layer = _new_overlay_layer("MidpointLayer", _midpoint_layer)
+	var im: ImmediateMesh = _midpoint_layer.mesh
 
 	im.surface_begin(Mesh.PRIMITIVE_LINES)
 	im.surface_set_color(Color(0.0, 1.0, 1.0))  # 青色
@@ -661,9 +622,6 @@ func _rebuild_midpoint_layer() -> void:
 		im.surface_add_vertex(center - t1 * dot_size + t2 * dot_size)
 		im.surface_add_vertex(center + t1 * dot_size + t2 * dot_size)
 	im.surface_end()
-
-	_midpoint_layer.material_override = _make_overlay_material()
-	add_child(_midpoint_layer)
 
 
 # ── 工具 ──────────────────────────────────────────────
